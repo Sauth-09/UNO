@@ -17,6 +17,7 @@ import {
 import { UnoPalette } from '../palettes';
 import { RoomDocument, UserProfile } from '../types/uno';
 import { NavTab } from './TopBar';
+import { OTHER_GAMES } from '../data/otherGames';
 
 interface HomeMenuViewProps {
   palette: UnoPalette;
@@ -296,9 +297,9 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
               borderColor: palette.border,
               color: palette.textPrimary,
             }}
-            className="w-full max-w-md rounded-2xl border p-6 shadow-xl"
+            className="w-full max-w-md rounded-2xl border p-6 shadow-xl max-h-[85vh] flex flex-col"
           >
-            <div className="flex items-center justify-between gap-4 mb-5">
+            <div className="flex items-center justify-between gap-4 mb-5 shrink-0">
               <h2 id="other-games-modal-title" className="font-display text-xl font-bold">
                 Diğer Oyunlar
               </h2>
@@ -313,49 +314,54 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
               </button>
             </div>
 
-            <div
-              style={{
-                backgroundColor: palette.canvasBg,
-                borderColor: palette.border,
-              }}
-              className="rounded-2xl border p-5 space-y-5"
-            >
-              <div className="flex items-start gap-4">
+            <div className="space-y-4 overflow-y-auto pr-0.5">
+              {OTHER_GAMES.map((game) => (
                 <div
+                  key={game.id}
                   style={{
-                    backgroundColor: palette.surfaceSubtleBg,
+                    backgroundColor: palette.canvasBg,
                     borderColor: palette.border,
-                    color: palette.iconAccent,
                   }}
-                  className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+                  className="rounded-2xl border p-5 space-y-5"
                 >
-                  <Crown className="w-5 h-5" />
-                </div>
+                  <div className="flex items-start gap-4">
+                    <div
+                      style={{
+                        backgroundColor: palette.surfaceSubtleBg,
+                        borderColor: palette.border,
+                        color: palette.iconAccent,
+                      }}
+                      className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+                    >
+                      <Crown className="w-5 h-5" />
+                    </div>
 
-                <div className="min-w-0">
-                  <div className="font-sans font-bold text-base">Satranç</div>
-                  <p
-                    style={{ color: palette.textSecondary }}
-                    className="text-xs leading-relaxed mt-1"
+                    <div className="min-w-0">
+                      <div className="font-sans font-bold text-base">{game.title}</div>
+                      <p
+                        style={{ color: palette.textSecondary }}
+                        className="text-xs leading-relaxed mt-1"
+                      >
+                        {game.description}
+                      </p>
+                    </div>
+                  </div>
+
+                  <a
+                    href={game.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      backgroundColor: palette.accentBg,
+                      color: palette.accentText,
+                    }}
+                    className="w-full py-3 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 transition-opacity"
                   >
-                    Online çok oyunculu satranç oyunu. UNO&apos;da kullandığınız aynı hesap bilgilerinizi burada da kullanabilirsiniz.
-                  </p>
+                    <span>{game.ctaLabel}</span>
+                    <ExternalLink className="w-4 h-4" />
+                  </a>
                 </div>
-              </div>
-
-              <a
-                href="https://sauth-09.github.io/Satranc/"
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  backgroundColor: palette.accentBg,
-                  color: palette.accentText,
-                }}
-                className="w-full py-3 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 transition-opacity"
-              >
-                <span>Satranç&apos;ı Aç</span>
-                <ExternalLink className="w-4 h-4" />
-              </a>
+              ))}
             </div>
           </div>
         </div>
