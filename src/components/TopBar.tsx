@@ -1,11 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
   ArrowLeft,
   Download,
   Gamepad2,
   Home,
-  Maximize2,
-  Minimize2,
   User,
   Users,
 } from 'lucide-react';
@@ -31,22 +29,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onSelectTab,
   onBackFromSession,
 }) => {
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const { showAndroidInstall, promptInstall } = usePWAInstall();
-
-  useEffect(() => {
-    const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
-    document.addEventListener('fullscreenchange', onChange);
-    return () => document.removeEventListener('fullscreenchange', onChange);
-  }, []);
-
-  const handleToggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
-  };
 
   const navItems: { id: NavTab; label: string }[] = [
     { id: 'home', label: 'Ana Sayfa' },
@@ -71,7 +54,7 @@ export const TopBar: React.FC<TopBarProps> = ({
           borderColor: palette.border,
           color: palette.textPrimary,
         }}
-        className="border-b px-4 sm:px-10 py-3.5 sticky top-0 z-30"
+        className="border-b px-4 sm:px-10 pb-3.5 pt-[max(0.875rem,env(safe-area-inset-top))] sticky top-0 z-30"
       >
         <div className="max-w-5xl mx-auto flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Brand Wordmark (with back arrow on active mobile game/lesson) */}
@@ -118,9 +101,9 @@ export const TopBar: React.FC<TopBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: Android-only PWA install button (when not installed) + Fullscreen toggle */}
-          <div className="flex items-center gap-2 shrink-0">
-            {showAndroidInstall && (
+          {/* Zone 3: Android-only PWA install button (hidden once installed or on other platforms) */}
+          {showAndroidInstall ? (
+            <div className="flex items-center shrink-0">
               <button
                 type="button"
                 onClick={() => void promptInstall()}
@@ -134,33 +117,21 @@ export const TopBar: React.FC<TopBarProps> = ({
                 <Download className="w-3.5 h-3.5" />
                 <span>Uygulama Yükle</span>
               </button>
-            )}
-
-            <button
-              type="button"
-              onClick={handleToggleFullscreen}
-              aria-label={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
-              style={{
-                backgroundColor: palette.surfaceBg,
-                borderColor: palette.border,
-                color: palette.iconAccent,
-              }}
-              className="w-9 h-9 rounded-lg border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 whitespace-nowrap shrink-0"
-            >
-              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-            </button>
-          </div>
+            </div>
+          ) : (
+            <div className="hidden md:block w-8 shrink-0" aria-hidden="true" />
+          )}
         </div>
       </header>
 
-      {/* Mobile Fixed Bottom Navigation Bar matching Satranç */}
+      {/* Mobile Fixed Bottom Navigation Bar */}
       <nav
         aria-label="Mobil menü"
         style={{
           backgroundColor: palette.surfaceBg,
           borderColor: palette.border,
         }}
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t grid grid-cols-4 h-16 px-2"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t grid grid-cols-4 min-h-16 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] px-2"
       >
         {mobileBottomItems.map((item) => {
           const active = !inActiveSession && activeTab === item.id;
