@@ -1,17 +1,18 @@
 import React, { useState } from 'react';
 import {
+  BookOpen,
   Bot,
   Check,
   Clock,
   Gamepad2,
+  Home,
   LogOut,
   Mail,
-  Plus,
+  RotateCcw,
+  Scale,
   ShieldCheck,
   UserCheck,
   Users,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { PALETTES, UnoPalette } from '../palettes';
 import {
@@ -41,8 +42,10 @@ interface MyGamesViewProps {
   botDifficulty: BotDifficulty;
   onResumeBotMatch: () => void;
   onEnterRoom: (roomId: string) => void;
-  onOpenNewGame: () => void;
+  onGoHome: () => void;
 }
+
+type GamesFilter = 'all' | 'my_turn' | 'bot' | 'online';
 
 export const MyGamesView: React.FC<MyGamesViewProps> = ({
   palette,
@@ -52,162 +55,225 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
   botDifficulty,
   onResumeBotMatch,
   onEnterRoom,
-  onOpenNewGame,
+  onGoHome,
 }) => {
+  const [filter, setFilter] = useState<GamesFilter>('all');
+
   const activeRooms = myRooms.filter((r) => r.status !== 'finished');
   const finishedRooms = myRooms.filter((r) => r.status === 'finished').slice(0, 5);
+  const totalOngoing = activeRooms.length + (hasActiveBotMatch ? 1 : 0);
+
+  const filteredRooms = activeRooms.filter((room) => {
+    if (filter === 'bot') return false;
+    if (filter === 'my_turn') {
+      return (
+        room.status === 'playing' &&
+        Boolean(userProfile) &&
+        room.playerUids[room.currentTurnIndex] === userProfile?.uid
+      );
+    }
+    return true;
+  });
+
+  const showBotItem = hasActiveBotMatch && (filter === 'all' || filter === 'my_turn' || filter === 'bot');
+  const hasVisibleGames = showBotItem || filteredRooms.length > 0;
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-bold">Oyunlarım</h1>
-          <p style={{ color: palette.textSecondary }} className="text-sm mt-0.5">
-            Devam eden bot maçlarınız ve çevrim içi odalarınız.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={onOpenNewGame}
-          style={{
-            backgroundColor: palette.accentBg,
-            color: palette.accentText,
-          }}
-          className="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-90"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Yeni Oyun</span>
-        </button>
+    <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-10 space-y-5">
+      <div>
+        <h1 className="font-display text-2xl sm:text-3xl font-bold">Oyunlarım</h1>
+        <p style={{ color: palette.textSecondary }} className="text-xs sm:text-sm font-mono-tabular mt-1">
+          {totalOngoing} devam eden maç
+        </p>
       </div>
 
-      {hasActiveBotMatch && (
-        <div
-          style={{
-            backgroundColor: palette.surfaceBg,
-            borderColor: palette.border,
-          }}
-          className="rounded-2xl border p-5 flex items-center justify-between gap-4"
-        >
-          <div className="flex items-center gap-3.5">
-            <div
-              style={{ backgroundColor: palette.surfaceSubtleBg, color: palette.iconAccent }}
-              className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-            >
-              <Bot className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="font-bold text-sm">Çevrimdışı Bot Maçı</div>
-              <div style={{ color: palette.textSecondary }} className="text-xs mt-0.5">
-                Zorluk: {botDifficulty === 'easy' ? 'Kolay' : botDifficulty === 'medium' ? 'Orta' : 'Zor'} · Sıra sende
-              </div>
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onResumeBotMatch}
-            style={{
-              backgroundColor: palette.accentBg,
-              color: palette.accentText,
-            }}
-            className="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
-          >
-            Maça Dön
-          </button>
-        </div>
-      )}
-
-      <section
+      {/* Segmented Filter Tabs matching Satranç */}
+      <div
         style={{
           backgroundColor: palette.surfaceBg,
           borderColor: palette.border,
         }}
-        className="rounded-2xl border p-5 space-y-3"
+        className="rounded-xl border p-1 grid grid-cols-4 gap-1"
       >
-        <h2 className="font-display text-lg font-bold">Çevrim içi Odalar</h2>
+        {(
+          [
+            { id: 'all', label: 'Tümü' },
+            { id: 'my_turn', label: 'Sıra Sende' },
+            { id: 'bot', label: 'Botlar' },
+            { id: 'online', label: 'Online' },
+          ] as const
+        ).map((tab) => {
+          const active = filter === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setFilter(tab.id)}
+              style={{
+                backgroundColor: active ? palette.surfaceSubtleBg : 'transparent',
+                color: active ? palette.textPrimary : palette.textSecondary,
+              }}
+              className="py-2 px-2 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors"
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </div>
 
-        {!userProfile ? (
-          <p style={{ color: palette.textSecondary }} className="text-sm">
-            Çevrim içi odalarınızı görmek için Profilim sekmesinden giriş yapın.
-          </p>
-        ) : activeRooms.length === 0 ? (
-          <div className="py-4 text-center space-y-2">
-            <Gamepad2 style={{ color: palette.textSecondary }} className="w-7 h-7 mx-auto opacity-60" />
-            <p style={{ color: palette.textSecondary }} className="text-sm">
-              Şu anda aktif bir çevrim içi odanız yok.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2.5">
-            {activeRooms.map((room) => {
-              const isMyTurn =
-                room.status === 'playing' &&
-                room.playerUids[room.currentTurnIndex] === userProfile.uid;
-              return (
-                <div
-                  key={room.roomId}
-                  style={{
-                    backgroundColor: palette.canvasBg,
-                    borderColor: palette.border,
-                  }}
-                  className="rounded-xl border px-4 py-3 flex items-center justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono-tabular font-bold text-sm">{room.roomId}</span>
-                      {isMyTurn && (
-                        <span
-                          style={{ color: palette.iconAccent }}
-                          className="text-xs font-semibold"
-                        >
-                          · Sıra sende
-                        </span>
-                      )}
-                    </div>
-                    <div style={{ color: palette.textSecondary }} className="text-xs mt-0.5 tabular-nums">
-                      {room.status === 'waiting' ? 'Bekleniyor' : 'Oynanıyor'} · {room.playerUids.length}/{room.maxPlayers} oyuncu
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => onEnterRoom(room.roomId)}
-                    style={{
-                      backgroundColor: palette.accentBg,
-                      color: palette.accentText,
-                    }}
-                    className="px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    Masaya Gir
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
-      {finishedRooms.length > 0 && (
+      {!hasVisibleGames ? (
         <section
           style={{
             backgroundColor: palette.surfaceBg,
             borderColor: palette.border,
           }}
-          className="rounded-2xl border p-5 space-y-3"
+          className="rounded-2xl border px-5 py-8 text-center space-y-4"
         >
-          <h2 className="font-display text-base font-bold">Son Tamamlanan Maçlar</h2>
+          <div
+            style={{
+              backgroundColor: palette.surfaceSubtleBg,
+              color: palette.textSecondary,
+            }}
+            className="w-12 h-12 rounded-xl mx-auto flex items-center justify-center"
+          >
+            <Gamepad2 className="w-6 h-6" />
+          </div>
+          <div className="space-y-1.5 max-w-sm mx-auto">
+            <h2 className="font-sans font-bold text-base">
+              Henüz devam eden bir maçınız yok
+            </h2>
+            <p style={{ color: palette.textSecondary }} className="text-xs leading-relaxed">
+              Ana sayfadan yeni bir oyun başlatarak botlara karşı veya arkadaşlarınızla oynayabilirsiniz.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onGoHome}
+            style={{
+              backgroundColor: palette.accentBg,
+              color: palette.accentText,
+            }}
+            className="px-5 py-3 rounded-xl text-sm font-bold inline-flex items-center gap-2 cursor-pointer hover:opacity-90"
+          >
+            <Home className="w-4 h-4" />
+            <span>Ana Sayfaya Git</span>
+          </button>
+        </section>
+      ) : (
+        <div className="space-y-3">
+          {showBotItem && (
+            <div
+              style={{
+                backgroundColor: palette.surfaceBg,
+                borderColor: palette.border,
+              }}
+              className="rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3.5">
+                <div
+                  style={{ backgroundColor: palette.surfaceSubtleBg, color: palette.iconAccent }}
+                  className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
+                >
+                  <Bot className="w-5 h-5" />
+                </div>
+                <div>
+                  <div className="font-bold text-sm">Çevrimdışı Bot Maçı</div>
+                  <div style={{ color: palette.textSecondary }} className="text-xs mt-0.5">
+                    Zorluk: {botDifficulty === 'easy' ? 'Kolay' : botDifficulty === 'medium' ? 'Orta' : 'Zor'} · Devam ediyor
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={onResumeBotMatch}
+                style={{
+                  backgroundColor: palette.accentBg,
+                  color: palette.accentText,
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                Maça Dön
+              </button>
+            </div>
+          )}
+
+          {filteredRooms.map((room) => {
+            const isMyTurn =
+              room.status === 'playing' &&
+              Boolean(userProfile) &&
+              room.playerUids[room.currentTurnIndex] === userProfile?.uid;
+            return (
+              <div
+                key={room.roomId}
+                style={{
+                  backgroundColor: palette.surfaceBg,
+                  borderColor: palette.border,
+                }}
+                className="rounded-2xl border p-4 sm:p-5 flex items-center justify-between gap-3"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono-tabular font-bold text-sm">{room.roomId}</span>
+                    {isMyTurn && (
+                      <span
+                        style={{ color: palette.iconAccent }}
+                        className="text-xs font-semibold"
+                      >
+                        · Sıra sende
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ color: palette.textSecondary }} className="text-xs mt-0.5 tabular-nums">
+                    {room.status === 'waiting' ? 'Bekleniyor' : 'Oynanıyor'} · {room.playerUids.length}/{room.maxPlayers} oyuncu
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => onEnterRoom(room.roomId)}
+                  style={{
+                    backgroundColor: palette.accentBg,
+                    color: palette.accentText,
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  Masaya Gir
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {finishedRooms.length > 0 && (
+        <section className="space-y-3 pt-2">
+          <h2 style={{ color: palette.textSecondary }} className="text-xs font-semibold">
+            Son Tamamlanan Maçlar
+          </h2>
           <div className="space-y-2">
             {finishedRooms.map((room) => (
               <div
                 key={room.roomId}
                 style={{
-                  backgroundColor: palette.canvasBg,
+                  backgroundColor: palette.surfaceBg,
                   borderColor: palette.border,
                 }}
-                className="rounded-xl border px-4 py-2.5 flex items-center justify-between text-xs"
+                className="rounded-xl border px-4 py-3 flex items-center justify-between text-xs"
               >
-                <span className="font-mono-tabular font-semibold">{room.roomId}</span>
-                <span style={{ color: palette.textSecondary }} className="tabular-nums">
-                  Kazanan: <strong style={{ color: palette.textPrimary }}>{room.winnerName}</strong> (+{room.winnerScore} puan)
+                <div>
+                  <div className="font-bold text-sm">{room.winnerName} Kazandı</div>
+                  <div style={{ color: palette.textSecondary }} className="font-mono-tabular mt-0.5">
+                    Oda: {room.roomId} · +{room.winnerScore} puan
+                  </div>
+                </div>
+                <span
+                  style={{
+                    backgroundColor: palette.surfaceSubtleBg,
+                    color: palette.textPrimary,
+                  }}
+                  className="px-3 py-1.5 rounded-lg font-semibold"
+                >
+                  Tamamlandı
                 </span>
               </div>
             ))}
@@ -276,11 +342,11 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
   };
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+    <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-10 space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-bold">Arkadaşlar</h1>
-        <p style={{ color: palette.textSecondary }} className="text-sm mt-0.5">
-          Arkadaşlarınızla 6 haneli oda koduyla hızlıca çevrim içi masa kurun.
+        <h1 className="font-display text-2xl sm:text-3xl font-bold">Arkadaşlar</h1>
+        <p style={{ color: palette.textSecondary }} className="text-xs sm:text-sm mt-1 leading-relaxed">
+          6 haneli oda koduyla arkadaşlarınla özel masa kur veya mevcut bir odaya tek dokunuşla katıl.
         </p>
       </div>
 
@@ -306,13 +372,13 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
               backgroundColor: palette.accentBg,
               color: palette.accentText,
             }}
-            className="px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
+            className="w-full sm:w-auto px-5 py-2.5 rounded-xl text-sm font-bold cursor-pointer"
           >
             Giriş Seçeneklerini Aç
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <section
             style={{
               backgroundColor: palette.surfaceBg,
@@ -374,7 +440,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 maxLength={6}
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                placeholder="Örn. K7M9P2"
+                placeholder="Örn: K7M9P2"
                 style={{
                   backgroundColor: palette.canvasBg,
                   borderColor: palette.border,
@@ -386,10 +452,11 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
                 type="submit"
                 disabled={busy || joinCode.trim().length !== 6}
                 style={{
+                  backgroundColor: palette.surfaceSubtleBg,
                   borderColor: palette.border,
                   color: palette.textPrimary,
                 }}
-                className="w-full py-2.5 px-4 rounded-xl border text-sm font-semibold cursor-pointer hover:opacity-80 disabled:opacity-40"
+                className="w-full py-2.5 px-4 rounded-xl border text-sm font-semibold cursor-pointer hover:opacity-85 disabled:opacity-40"
               >
                 Masaya Katıl
               </button>
@@ -519,10 +586,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ palette, userProfile }
   };
 
   return (
-    <main className="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+    <main className="max-w-xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-10 space-y-5">
       <div>
-        <h1 className="font-display text-2xl font-bold">Profilim</h1>
-        <p style={{ color: palette.textSecondary }} className="text-sm mt-0.5">
+        <h1 className="font-display text-2xl sm:text-3xl font-bold">Profilim</h1>
+        <p style={{ color: palette.textSecondary }} className="text-xs sm:text-sm mt-1">
           Hesap yönetimi, giriş seçenekleri ve istatistikler.
         </p>
       </div>
@@ -825,6 +892,7 @@ interface SettingsViewProps {
   onSelectPalette: (id: PaletteId) => void;
   onToggleSymbols: () => void;
   onToggleSound: () => void;
+  onResetDefaults: () => void;
 }
 
 const COLOR_KEYS: ActiveColor[] = ['red', 'blue', 'green', 'yellow'];
@@ -837,13 +905,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onSelectPalette,
   onToggleSymbols,
   onToggleSound,
+  onResetDefaults,
 }) => {
+  const [infoSection, setInfoSection] = useState<'rules' | 'license'>('rules');
+
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+    <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-10 space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold">Ayarlar</h1>
-        <p style={{ color: palette.textSecondary }} className="text-sm mt-0.5">
-          Göz yormayan renk paletleri, erişilebilirlik sembolleri, ses ve kurallar.
+        <h1 className="font-display text-2xl sm:text-3xl font-bold">Ayarlar</h1>
+        <p style={{ color: palette.textSecondary }} className="text-xs sm:text-sm mt-1">
+          Göz yormayan renk paletleri, erişilebilirlik sembolleri ve ses tercihleri.
         </p>
       </div>
 
@@ -853,9 +924,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           backgroundColor: palette.surfaceBg,
           borderColor: palette.border,
         }}
-        className="rounded-2xl border p-6 space-y-4"
+        className="rounded-2xl border p-5 sm:p-6 space-y-4"
       >
-        <h2 className="font-display text-lg font-bold">Renk Paleti</h2>
+        <div style={{ color: palette.iconAccent }} className="text-xs font-bold">
+          Renk Paleti
+        </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
           {(Object.keys(PALETTES) as PaletteId[]).map((id) => {
             const item = PALETTES[id];
@@ -900,67 +973,138 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           })}
         </div>
 
-        <div style={{ borderColor: palette.border }} className="border-t pt-4 space-y-3">
+        {/* Ses ve Erişilebilirlik Switches matching Satranç */}
+        <div style={{ borderColor: palette.border }} className="border-t pt-5 space-y-4">
+          <div style={{ color: palette.iconAccent }} className="text-xs font-bold">
+            Ses ve Erişilebilirlik
+          </div>
+
           <div className="flex items-center justify-between gap-4">
             <div>
               <div className="text-sm font-semibold">Kart Sembolleri (▲ ● ■ ◆)</div>
-              <div style={{ color: palette.textSecondary }} className="text-xs">
-                Renk körlüğü dostu erişilebilirlik için her renge özel geometrik işaret gösterir.
+              <div style={{ color: palette.textSecondary }} className="text-xs mt-0.5">
+                Her renge özel geometrik işaret ile renk körlüğü erişilebilirliği sağlar.
               </div>
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={showSymbols}
               onClick={onToggleSymbols}
               style={{
                 backgroundColor: showSymbols ? palette.accentBg : palette.surfaceSubtleBg,
-                color: showSymbols ? palette.accentText : palette.textPrimary,
-                borderColor: palette.border,
               }}
-              className="px-4 py-2 rounded-xl border text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+              className="w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 flex items-center"
             >
-              {showSymbols ? 'Açık' : 'Kapalı'}
+              <span
+                style={{
+                  backgroundColor: showSymbols ? palette.accentText : palette.textSecondary,
+                }}
+                className={`w-5 h-5 rounded-full transition-transform duration-150 ${
+                  showSymbols ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
             </button>
           </div>
 
           <div className="flex items-center justify-between gap-4">
             <div>
-              <div className="text-sm font-semibold">Masa Ses Efektleri</div>
-              <div style={{ color: palette.textSecondary }} className="text-xs">
-                Kart oynama, çekme ve UNO bildirim sesleri.
+              <div className="text-sm font-semibold">Masa ve Kart Sesleri</div>
+              <div style={{ color: palette.textSecondary }} className="text-xs mt-0.5">
+                Kart oynama, çekme ve UNO bildirim ses efektleri.
               </div>
             </div>
             <button
               type="button"
+              role="switch"
+              aria-checked={!soundMuted}
               onClick={onToggleSound}
               style={{
                 backgroundColor: !soundMuted ? palette.accentBg : palette.surfaceSubtleBg,
-                color: !soundMuted ? palette.accentText : palette.textPrimary,
-                borderColor: palette.border,
               }}
-              className="px-4 py-2 rounded-xl border text-xs font-bold whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+              className="w-12 h-7 rounded-full p-1 transition-colors cursor-pointer shrink-0 flex items-center"
             >
-              {soundMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5" />}
-              <span>{soundMuted ? 'Sessiz' : 'Açık'}</span>
+              <span
+                style={{
+                  backgroundColor: !soundMuted ? palette.accentText : palette.textSecondary,
+                }}
+                className={`w-5 h-5 rounded-full transition-transform duration-150 ${
+                  !soundMuted ? 'translate-x-5' : 'translate-x-0'
+                }`}
+              />
             </button>
           </div>
         </div>
-      </section>
 
-      {/* Rules Summary */}
-      <section
-        style={{
-          backgroundColor: palette.surfaceBg,
-          borderColor: palette.border,
-        }}
-        className="rounded-2xl border p-6 space-y-3 text-sm"
-      >
-        <h2 className="font-display text-lg font-bold">Klasik UNO Kuralları</h2>
-        <ul style={{ color: palette.textSecondary }} className="list-disc pl-5 space-y-1.5 leading-relaxed text-xs sm:text-sm">
-          <li>Her oyuncu 7 kartla başlar. Ortadaki açık kartla aynı renk, sayı veya sembole sahip kart oynanır.</li>
-          <li>Oynayacak kart yoksa desteden 1 kart çekilir; çekilen kart uygunsa hemen oynanabilir veya Pas Geçilir.</li>
-          <li><strong style={{ color: palette.textPrimary }}>Yön Değiştir</strong> 2 kişilik oyunda Pas yerine geçer; 3–4 kişide yönü tersine çevirir.</li>
-          <li>Elinizde 1–2 kart kaldığında <strong style={{ color: palette.textPrimary }}>UNO!</strong> demezseniz rakipleriniz sizi yakalayıp +2 ceza kartı verebilir.</li>
-        </ul>
+        {/* Bilgi ve Kurallar matching Satranç */}
+        <div style={{ borderColor: palette.border }} className="border-t pt-5 space-y-4">
+          <div style={{ color: palette.iconAccent }} className="text-xs font-bold">
+            Bilgi ve Kurallar
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              type="button"
+              onClick={() => setInfoSection('rules')}
+              style={{
+                backgroundColor: infoSection === 'rules' ? palette.surfaceSubtleBg : palette.canvasBg,
+                borderColor: infoSection === 'rules' ? palette.iconAccent : palette.border,
+              }}
+              className="py-2.5 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <BookOpen style={{ color: palette.iconAccent }} className="w-4 h-4" />
+              <span>Kurallar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setInfoSection('license')}
+              style={{
+                backgroundColor: infoSection === 'license' ? palette.surfaceSubtleBg : palette.canvasBg,
+                borderColor: infoSection === 'license' ? palette.iconAccent : palette.border,
+              }}
+              className="py-2.5 px-3 rounded-xl border text-xs font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Scale style={{ color: palette.iconAccent }} className="w-4 h-4" />
+              <span>Lisans</span>
+            </button>
+          </div>
+
+          {infoSection === 'rules' ? (
+            <ul
+              style={{ color: palette.textSecondary }}
+              className="list-disc pl-5 space-y-1.5 leading-relaxed text-xs"
+            >
+              <li>Her oyuncu 7 kartla başlar. Ortadaki açık kartla aynı renk, sayı veya sembole sahip kart oynanır.</li>
+              <li>Oynayacak kart yoksa desteden 1 kart çekilir; uygunsa hemen oynanabilir veya Pas Geçilir.</li>
+              <li><strong style={{ color: palette.textPrimary }}>Yön Değiştir</strong> 2 kişilik oyunda Pas yerine geçer; 3–4 kişide yönü tersine çevirir.</li>
+              <li>1–2 kart kaldığında <strong style={{ color: palette.textPrimary }}>UNO!</strong> demezseniz rakipleriniz yakalayıp +2 ceza kartı verebilir.</li>
+            </ul>
+          ) : (
+            <p style={{ color: palette.textSecondary }} className="text-xs leading-relaxed">
+              UNO Studio açık kaynaklı bir web projesidir. Erişilebilirlik ve düşük göz yorgunluğu odağıyla hazırlanmıştır.
+            </p>
+          )}
+
+          <div
+            style={{ borderColor: palette.border }}
+            className="border-t pt-4 flex items-center justify-between gap-4"
+          >
+            <button
+              type="button"
+              onClick={onResetDefaults}
+              style={{ color: palette.textSecondary }}
+              className="text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-80 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Varsayılana Dön</span>
+            </button>
+
+            <span style={{ color: palette.textSecondary }} className="text-[11px] font-mono-tabular">
+              Powered by S.ERKUT
+            </span>
+          </div>
+        </div>
       </section>
     </main>
   );

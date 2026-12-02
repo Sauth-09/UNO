@@ -1,5 +1,13 @@
 import React, { useEffect, useState } from 'react';
-import { Maximize2, Minimize2 } from 'lucide-react';
+import {
+  ArrowLeft,
+  Gamepad2,
+  Home,
+  Maximize2,
+  Minimize2,
+  User,
+  Users,
+} from 'lucide-react';
 import { UnoPalette } from '../palettes';
 
 export type NavTab = 'home' | 'games' | 'friends' | 'profile' | 'settings';
@@ -7,15 +15,19 @@ export type NavTab = 'home' | 'games' | 'friends' | 'profile' | 'settings';
 interface TopBarProps {
   palette: UnoPalette;
   activeTab: NavTab;
+  inActiveSession: boolean;
   activeGamesCount: number;
   onSelectTab: (tab: NavTab) => void;
+  onBackFromSession: () => void;
 }
 
 export const TopBar: React.FC<TopBarProps> = ({
   palette,
   activeTab,
+  inActiveSession,
   activeGamesCount,
   onSelectTab,
+  onBackFromSession,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -41,69 +53,98 @@ export const TopBar: React.FC<TopBarProps> = ({
     { id: 'settings', label: 'Ayarlar' },
   ];
 
+  const mobileBottomItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'home', label: 'Ana Sayfa', icon: <Home className="w-5 h-5" /> },
+    { id: 'games', label: 'Oyunlarım', icon: <Gamepad2 className="w-5 h-5" /> },
+    { id: 'friends', label: 'Arkadaşlar', icon: <Users className="w-5 h-5" /> },
+    { id: 'profile', label: 'Profilim', icon: <User className="w-5 h-5" /> },
+  ];
+
   return (
-    <header
-      style={{
-        backgroundColor: palette.canvasBg,
-        borderColor: palette.border,
-        color: palette.textPrimary,
-      }}
-      className="border-b px-4 sm:px-10 py-3.5"
-    >
-      <div className="max-w-5xl mx-auto flex items-center justify-between gap-8">
-        {/* Zone 1: Single-element Brand Wordmark */}
-        <button
-          type="button"
-          onClick={() => onSelectTab('home')}
-          className="font-display text-2xl font-bold tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 rounded"
-        >
-          UNO
-        </button>
-
-        {/* Zone 2: 5 clean single-line text nav links */}
-        <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
-          {navItems.map((item) => {
-            const active = activeTab === item.id;
-            return (
+    <>
+      <header
+        style={{
+          backgroundColor: palette.canvasBg,
+          borderColor: palette.border,
+          color: palette.textPrimary,
+        }}
+        className="border-b px-4 sm:px-10 py-3.5 sticky top-0 z-30"
+      >
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-8">
+          {/* Zone 1: Brand Wordmark (with back arrow on active mobile game/lesson) */}
+          <div className="flex items-center gap-2.5 shrink-0">
+            {inActiveSession && (
               <button
-                key={item.id}
                 type="button"
-                onClick={() => onSelectTab(item.id)}
-                style={{
-                  color: active ? palette.iconAccent : palette.textSecondary,
-                }}
-                className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors hover:opacity-100 tabular-nums ${
-                  active ? 'font-semibold' : 'hover:underline underline-offset-4'
-                }`}
+                onClick={onBackFromSession}
+                aria-label="Ana sayfaya dön"
+                style={{ color: palette.textPrimary }}
+                className="p-1 -ml-1 rounded-lg cursor-pointer hover:opacity-75 md:hidden"
               >
-                {item.label}
+                <ArrowLeft className="w-5 h-5" />
               </button>
-            );
-          })}
-        </nav>
+            )}
+            <button
+              type="button"
+              onClick={() => onSelectTab('home')}
+              className="font-display text-2xl font-bold tracking-tight whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 rounded"
+            >
+              UNO
+            </button>
+          </div>
 
-        {/* Zone 3: 1 primary action (Fullscreen toggle matching Satranç) */}
-        <div className="flex items-center shrink-0">
-          <button
-            type="button"
-            onClick={handleToggleFullscreen}
-            aria-label={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
-            style={{
-              backgroundColor: palette.surfaceBg,
-              borderColor: palette.border,
-              color: palette.iconAccent,
-            }}
-            className="w-9 h-9 rounded-lg border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 whitespace-nowrap shrink-0"
-          >
-            {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-          </button>
+          {/* Zone 2: Desktop single-line text nav links */}
+          <nav className="hidden md:flex items-center gap-6 text-sm font-medium">
+            {navItems.map((item) => {
+              const active = !inActiveSession && activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => onSelectTab(item.id)}
+                  style={{
+                    color: active ? palette.iconAccent : palette.textSecondary,
+                  }}
+                  className={`whitespace-nowrap shrink-0 cursor-pointer transition-colors hover:opacity-100 tabular-nums ${
+                    active ? 'font-semibold' : 'hover:underline underline-offset-4'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Zone 3: 1 primary action (Fullscreen toggle) */}
+          <div className="flex items-center shrink-0">
+            <button
+              type="button"
+              onClick={handleToggleFullscreen}
+              aria-label={isFullscreen ? 'Tam ekrandan çık' : 'Tam ekran'}
+              style={{
+                backgroundColor: palette.surfaceBg,
+                borderColor: palette.border,
+                color: palette.iconAccent,
+              }}
+              className="w-9 h-9 rounded-lg border flex items-center justify-center cursor-pointer transition-opacity hover:opacity-85 whitespace-nowrap shrink-0"
+            >
+              {isFullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+          </div>
         </div>
-      </div>
+      </header>
 
-      {/* Mobile Nav Strip */}
-      <nav className="md:hidden flex items-center justify-between gap-2 mt-3 pt-2.5 border-t overflow-x-auto" style={{ borderColor: palette.border }}>
-        {navItems.map((item) => {
-          const active = activeTab === item.id;
+      {/* Mobile Fixed Bottom Navigation Bar matching Satranç */}
+      <nav
+        aria-label="Mobil menü"
+        style={{
+          backgroundColor: palette.surfaceBg,
+          borderColor: palette.border,
+        }}
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t grid grid-cols-4 h-16 px-2"
+      >
+        {mobileBottomItems.map((item) => {
+          const active = !inActiveSession && activeTab === item.id;
           return (
             <button
               key={item.id}
@@ -112,13 +153,14 @@ export const TopBar: React.FC<TopBarProps> = ({
               style={{
                 color: active ? palette.iconAccent : palette.textSecondary,
               }}
-              className="text-xs font-medium whitespace-nowrap shrink-0 py-1 px-1.5 cursor-pointer tabular-nums"
+              className="flex flex-col items-center justify-center gap-1 text-[11px] font-medium whitespace-nowrap cursor-pointer"
             >
-              {item.label}
+              {item.icon}
+              <span>{item.label}</span>
             </button>
           );
         })}
       </nav>
-    </header>
+    </>
   );
 };

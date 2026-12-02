@@ -294,7 +294,7 @@ export const LearnUnoView: React.FC<LearnUnoViewProps> = ({
   const allCompleted = stepIndex === LESSONS.length - 1 && stepDone;
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+    <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-5 pb-24 sm:py-10 space-y-6">
       {/* Top Bar */}
       <div className="flex items-center justify-between gap-4">
         <button

@@ -117,14 +117,14 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
   ];
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+    <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-12">
       {/* Top Banner Card matching Satranç */}
       <section
         style={{
           backgroundColor: palette.surfaceBg,
           borderColor: palette.border,
         }}
-        className="rounded-2xl border p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-5 mb-5"
+        className="rounded-2xl border p-5 sm:p-7 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 sm:gap-5 mb-5"
       >
         <div>
           <div
@@ -145,7 +145,7 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
             backgroundColor: palette.accentBg,
             color: palette.accentText,
           }}
-          className="px-5 py-3 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90"
+          className="w-full sm:w-auto px-5 py-3 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer transition-opacity hover:opacity-90"
         >
           <Plus className="w-4 h-4" strokeWidth={2.5} />
           <span>Yeni Oyun</span>

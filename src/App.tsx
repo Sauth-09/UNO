@@ -212,8 +212,16 @@ export function App() {
       <TopBar
         palette={palette}
         activeTab={activeTab}
+        inActiveSession={playMode !== 'menu'}
         activeGamesCount={activeGamesCount}
         onSelectTab={handleSelectTab}
+        onBackFromSession={() => {
+          if (playMode === 'online') {
+            setActiveRoomId(null);
+          }
+          setPlayMode('menu');
+          setActiveTab('home');
+        }}
       />
 
       {bannerNotice && (
@@ -274,7 +282,7 @@ export function App() {
               setActiveRoomId(roomId);
               setPlayMode('online');
             }}
-            onOpenNewGame={() => setIsNewGameOpen(true)}
+            onGoHome={() => handleSelectTab('home')}
           />
         )}
 
@@ -302,6 +310,12 @@ export function App() {
             onSelectPalette={setPaletteId}
             onToggleSymbols={() => setShowSymbols((s) => !s)}
             onToggleSound={handleToggleSound}
+            onResetDefaults={() => {
+              setPaletteId('chess-dark');
+              setShowSymbols(true);
+              setSoundMuted(false);
+              soundFX.setMuted(false);
+            }}
           />
         )}
 

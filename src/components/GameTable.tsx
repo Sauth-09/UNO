@@ -444,7 +444,7 @@ export const GameTable: React.FC<GameTableProps> = ({
   };
 
   return (
-    <main className="max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 flex flex-col gap-5">
+    <main className="max-w-6xl mx-auto px-3 sm:px-6 pt-4 pb-24 md:py-6 flex flex-col gap-5">
       {/* Compact Table Toolbar */}
       <div
         style={{
