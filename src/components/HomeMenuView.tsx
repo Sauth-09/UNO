@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   Check,
   ChevronRight,
+  Crown,
   ExternalLink,
   Gamepad2,
   GraduationCap,
@@ -11,6 +12,7 @@ import {
   SlidersHorizontal,
   User,
   Users,
+  X,
 } from 'lucide-react';
 import { UnoPalette } from '../palettes';
 import { RoomDocument, UserProfile } from '../types/uno';
@@ -36,6 +38,7 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
   onOpenLearn,
 }) => {
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isOtherGamesOpen, setIsOtherGamesOpen] = useState(false);
 
   const activeOnlineRooms = myRooms.filter((r) => r.status !== 'finished');
   const myTurnOnlineCount = activeOnlineRooms.filter(
@@ -265,10 +268,9 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
           <span>Uygulamayı Yenile</span>
         </button>
 
-        <a
-          href="https://sauth-09.github.io/Satranc/"
-          target="_blank"
-          rel="noopener noreferrer"
+        <button
+          type="button"
+          onClick={() => setIsOtherGamesOpen(true)}
           style={{
             backgroundColor: palette.surfaceBg,
             borderColor: palette.border,
@@ -276,10 +278,88 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
           }}
           className="px-4 py-2.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 cursor-pointer hover:opacity-85 whitespace-nowrap"
         >
-          <ExternalLink style={{ color: palette.iconAccent }} className="w-3.5 h-3.5" />
+          <Gamepad2 style={{ color: palette.iconAccent }} className="w-3.5 h-3.5" />
           <span>Diğer Oyunlar</span>
-        </a>
+        </button>
       </div>
+
+      {isOtherGamesOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-[2px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="other-games-modal-title"
+        >
+          <div
+            style={{
+              backgroundColor: palette.surfaceBg,
+              borderColor: palette.border,
+              color: palette.textPrimary,
+            }}
+            className="w-full max-w-md rounded-2xl border p-6 shadow-xl"
+          >
+            <div className="flex items-center justify-between gap-4 mb-5">
+              <h2 id="other-games-modal-title" className="font-display text-xl font-bold">
+                Diğer Oyunlar
+              </h2>
+              <button
+                type="button"
+                onClick={() => setIsOtherGamesOpen(false)}
+                aria-label="Kapat"
+                style={{ color: palette.textSecondary }}
+                className="p-2 rounded-lg hover:opacity-75 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div
+              style={{
+                backgroundColor: palette.canvasBg,
+                borderColor: palette.border,
+              }}
+              className="rounded-2xl border p-5 space-y-5"
+            >
+              <div className="flex items-start gap-4">
+                <div
+                  style={{
+                    backgroundColor: palette.surfaceSubtleBg,
+                    borderColor: palette.border,
+                    color: palette.iconAccent,
+                  }}
+                  className="w-11 h-11 rounded-xl border flex items-center justify-center shrink-0"
+                >
+                  <Crown className="w-5 h-5" />
+                </div>
+
+                <div className="min-w-0">
+                  <div className="font-sans font-bold text-base">Satranç</div>
+                  <p
+                    style={{ color: palette.textSecondary }}
+                    className="text-xs leading-relaxed mt-1"
+                  >
+                    Online çok oyunculu satranç oyunu. UNO&apos;da kullandığınız aynı hesap bilgilerinizi burada da kullanabilirsiniz.
+                  </p>
+                </div>
+              </div>
+
+              <a
+                href="https://sauth-09.github.io/Satranc/"
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{
+                  backgroundColor: palette.accentBg,
+                  color: palette.accentText,
+                }}
+                className="w-full py-3 px-4 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-90 transition-opacity"
+              >
+                <span>Satranç&apos;ı Aç</span>
+                <ExternalLink className="w-4 h-4" />
+              </a>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };
