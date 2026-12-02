@@ -1,0 +1,207 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Player profile and gameplay statistics without PII",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "authType": {
+          "type": "string",
+          "enum": ["google", "password", "anonymous"]
+        },
+        "gamesPlayed": {
+          "type": "number"
+        },
+        "gamesWon": {
+          "type": "number"
+        },
+        "expiresAt": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "authType",
+        "gamesPlayed",
+        "gamesWon",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GameRoom": {
+      "title": "GameRoom",
+      "description": "Multiplayer UNO game room state",
+      "type": "object",
+      "properties": {
+        "roomId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished"]
+        },
+        "maxPlayers": {
+          "type": "number"
+        },
+        "playerUids": {
+          "type": "array"
+        },
+        "playerNames": {
+          "type": "array"
+        },
+        "currentTurnIndex": {
+          "type": "number"
+        },
+        "direction": {
+          "type": "number"
+        },
+        "activeColor": {
+          "type": "string",
+          "enum": ["red", "blue", "green", "yellow"]
+        },
+        "drawPile": {
+          "type": "array"
+        },
+        "discardPile": {
+          "type": "array"
+        },
+        "hands": {
+          "type": "object"
+        },
+        "unoCalledUids": {
+          "type": "array"
+        },
+        "hasDrawnThisTurn": {
+          "type": "boolean"
+        },
+        "lastAction": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "winnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "winnerName": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "winnerScore": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "roomId",
+        "hostUid",
+        "status",
+        "maxPlayers",
+        "playerUids",
+        "playerNames",
+        "currentTurnIndex",
+        "direction",
+        "activeColor",
+        "drawPile",
+        "discardPile",
+        "hands",
+        "unoCalledUids",
+        "hasDrawnThisTurn",
+        "lastAction",
+        "winnerUid",
+        "winnerName",
+        "winnerScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RematchLink": {
+      "title": "RematchLink",
+      "description": "Immutable link from a finished room to its rematch room",
+      "type": "object",
+      "properties": {
+        "sourceRoomId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "nextRoomId": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 6,
+          "pattern": "^[A-Z0-9]{6}$"
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "playerUids": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sourceRoomId",
+        "nextRoomId",
+        "hostUid",
+        "playerUids",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only player profile and game stats"
+    },
+    "/rooms/{roomId}": {
+      "schema": { "$ref": "#/entities/GameRoom" },
+      "description": "Online UNO game room state"
+    },
+    "/rematches/{roomId}": {
+      "schema": { "$ref": "#/entities/RematchLink" },
+      "description": "Immutable rematch pointer for finished rooms"
+    }
+  }
+}
