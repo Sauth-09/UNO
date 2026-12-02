@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './firebase/config';
-import { syncUserProfile } from './firebase/authService';
+import { getLocalBotStats, syncUserProfile } from './firebase/authService';
+import {
+  subscribeToFriends,
+  subscribeToIncomingInvites,
+} from './firebase/friendService';
 import {
   createOnlineRoom,
   joinOnlineRoom,
@@ -9,7 +13,15 @@ import {
   subscribeToRoom,
 } from './firebase/roomService';
 import { PALETTES } from './palettes';
-import { BotDifficulty, PaletteId, RoomDocument, UserProfile } from './types/uno';
+import {
+  BotDifficulty,
+  FriendEntry,
+  GameInvite,
+  LocalStats,
+  PaletteId,
+  RoomDocument,
+  UserProfile,
+} from './types/uno';
 import { soundFX } from './utils/sound';
 import { NavTab, TopBar } from './components/TopBar';
 import { HomeMenuView } from './components/HomeMenuView';
@@ -50,6 +62,7 @@ export function App() {
   const [soundMuted, setSoundMuted] = useState<boolean>(false);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
+  const [localStats, setLocalStats] = useState<LocalStats>(getLocalBotStats);
 
   const [activeTab, setActiveTab] = useState<NavTab>('home');
   const [playMode, setPlayMode] = useState<'menu' | 'bot' | 'online' | 'learn'>('menu');
@@ -65,6 +78,8 @@ export function App() {
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [activeRoom, setActiveRoom] = useState<RoomDocument | null>(null);
   const [myRooms, setMyRooms] = useState<RoomDocument[]>([]);
+  const [friends, setFriends] = useState<FriendEntry[]>([]);
+  const [incomingInvites, setIncomingInvites] = useState<GameInvite[]>([]);
 
   const [isNewGameOpen, setIsNewGameOpen] = useState<boolean>(false);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
@@ -98,6 +113,19 @@ export function App() {
     }
   }, [showSymbols]);
 
+  useEffect(() => {
+    const onBotStatsUpdated = (ev: Event) => {
+      const detail = (ev as CustomEvent<LocalStats>).detail;
+      if (detail) {
+        setLocalStats(detail);
+      } else {
+        setLocalStats(getLocalBotStats());
+      }
+    };
+    window.addEventListener('uno-bot-stats-updated', onBotStatsUpdated);
+    return () => window.removeEventListener('uno-bot-stats-updated', onBotStatsUpdated);
+  }, []);
+
   const handleToggleSound = () => {
     setSoundMuted((prev) => {
       const next = !prev;
@@ -111,6 +139,8 @@ export function App() {
       if (!user) {
         setUserProfile(null);
         setMyRooms([]);
+        setFriends([]);
+        setIncomingInvites([]);
         setActiveRoomId(null);
         setActiveRoom(null);
         setAuthReady(true);
@@ -133,21 +163,41 @@ export function App() {
     return () => unsub();
   }, []);
 
+  const userUid = userProfile?.uid ?? null;
+
   useEffect(() => {
-    if (!authReady || !userProfile) {
+    if (!authReady || !userUid) {
       setMyRooms([]);
+      setFriends([]);
+      setIncomingInvites([]);
       return;
     }
-    const unsub = subscribeToMyRooms(
-      userProfile.uid,
+
+    const unsubRooms = subscribeToMyRooms(
+      userUid,
       (rooms) => setMyRooms(rooms),
       (err) => setBannerNotice(err.message),
     );
-    return () => unsub();
-  }, [authReady, userProfile]);
+    const unsubFriends = subscribeToFriends(
+      userUid,
+      (list) => setFriends(list),
+      (err) => setBannerNotice(err.message),
+    );
+    const unsubInvites = subscribeToIncomingInvites(
+      userUid,
+      (list) => setIncomingInvites(list),
+      (err) => setBannerNotice(err.message),
+    );
+
+    return () => {
+      unsubRooms();
+      unsubFriends();
+      unsubInvites();
+    };
+  }, [authReady, userUid]);
 
   useEffect(() => {
-    if (playMode !== 'online' || !activeRoomId || !userProfile) {
+    if (playMode !== 'online' || !activeRoomId || !userUid) {
       setActiveRoom(null);
       return;
     }
@@ -158,7 +208,7 @@ export function App() {
       (err) => setBannerNotice(err.message),
     );
     return () => unsub();
-  }, [playMode, activeRoomId, userProfile]);
+  }, [playMode, activeRoomId, userUid]);
 
   const handleSelectTab = (tab: NavTab) => {
     setPlayMode('menu');
@@ -249,6 +299,9 @@ export function App() {
             palette={palette}
             userProfile={userProfile}
             myRooms={myRooms}
+            friendsCount={friends.length}
+            pendingInvitesCount={incomingInvites.length}
+            localStats={localStats}
             hasActiveBotMatch={hasActiveBotMatch}
             onOpenNewGame={() => setIsNewGameOpen(true)}
             onNavigateTab={handleSelectTab}
@@ -290,15 +343,25 @@ export function App() {
           <FriendsView
             palette={palette}
             userProfile={userProfile}
-            myRooms={myRooms}
+            friends={friends}
+            incomingInvites={incomingInvites}
             onCreateOnlineRoom={handleCreateOnlineRoom}
             onJoinOnlineRoom={handleJoinOnlineRoom}
+            onEnterRoom={(roomId) => {
+              setActiveRoomId(roomId);
+              setPlayMode('online');
+            }}
             onGoToProfile={() => handleSelectTab('profile')}
           />
         )}
 
         {playMode === 'menu' && activeTab === 'profile' && (
-          <ProfileView palette={palette} userProfile={userProfile} />
+          <ProfileView
+            palette={palette}
+            userProfile={userProfile}
+            localStats={localStats}
+            onProfileUpdated={(next) => setUserProfile(next)}
+          />
         )}
 
         {playMode === 'menu' && activeTab === 'settings' && (

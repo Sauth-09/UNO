@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   ArrowLeft,
+  Download,
   Gamepad2,
   Home,
   Maximize2,
@@ -9,6 +10,7 @@ import {
   Users,
 } from 'lucide-react';
 import { UnoPalette } from '../palettes';
+import { usePWAInstall } from '../hooks/usePWAInstall';
 
 export type NavTab = 'home' | 'games' | 'friends' | 'profile' | 'settings';
 
@@ -30,6 +32,7 @@ export const TopBar: React.FC<TopBarProps> = ({
   onBackFromSession,
 }) => {
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const { showAndroidInstall, promptInstall } = usePWAInstall();
 
   useEffect(() => {
     const onChange = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -70,7 +73,7 @@ export const TopBar: React.FC<TopBarProps> = ({
         }}
         className="border-b px-4 sm:px-10 py-3.5 sticky top-0 z-30"
       >
-        <div className="max-w-5xl mx-auto flex items-center justify-between gap-8">
+        <div className="max-w-5xl mx-auto flex items-center justify-between gap-4 sm:gap-8">
           {/* Zone 1: Brand Wordmark (with back arrow on active mobile game/lesson) */}
           <div className="flex items-center gap-2.5 shrink-0">
             {inActiveSession && (
@@ -115,8 +118,24 @@ export const TopBar: React.FC<TopBarProps> = ({
             })}
           </nav>
 
-          {/* Zone 3: 1 primary action (Fullscreen toggle) */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Android-only PWA install button (when not installed) + Fullscreen toggle */}
+          <div className="flex items-center gap-2 shrink-0">
+            {showAndroidInstall && (
+              <button
+                type="button"
+                onClick={() => void promptInstall()}
+                style={{
+                  backgroundColor: palette.isDark ? 'rgba(250, 204, 21, 0.12)' : palette.surfaceSubtleBg,
+                  borderColor: palette.iconAccent,
+                  color: palette.iconAccent,
+                }}
+                className="h-9 px-3 rounded-lg border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-opacity hover:opacity-85 whitespace-nowrap shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Uygulama Yükle</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleToggleFullscreen}

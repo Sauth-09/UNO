@@ -38,7 +38,7 @@ service cloud.firestore {
         'uid', 'displayName', 'authType', 'gamesPlayed', 'gamesWon', 'createdAt', 'updatedAt'
       ])
       && data.keys().hasOnly([
-        'uid', 'displayName', 'authType', 'gamesPlayed', 'gamesWon', 'expiresAt', 'createdAt', 'updatedAt'
+        'uid', 'displayName', 'authType', 'gamesPlayed', 'gamesWon', 'friendCode', 'expiresAt', 'createdAt', 'updatedAt'
       ])
       && data.uid is string
       && data.uid == userId
@@ -53,9 +53,24 @@ service cloud.firestore {
       && data.gamesWon is int
       && data.gamesWon >= 0
       && data.gamesWon <= data.gamesPlayed
+      && (!('friendCode' in data) || isValidRoomCode(data.friendCode))
       && (!('expiresAt' in data) || (data.expiresAt is int && data.expiresAt >= 0))
       && data.createdAt is timestamp
       && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendEntry(data, userId, friendUid) {
+      return data.keys().hasAll(['friendUid', 'displayName', 'friendCode', 'addedAt'])
+      && data.keys().hasOnly(['friendUid', 'displayName', 'friendCode', 'addedAt'])
+      && data.friendUid is string
+      && data.friendUid == friendUid
+      && isValidId(data.friendUid)
+      && data.friendUid != userId
+      && data.displayName is string
+      && data.displayName.size() >= 1
+      && data.displayName.size() <= 32
+      && isValidRoomCode(data.friendCode)
+      && data.addedAt is timestamp;
     }
 
     match /users/{userId} {
@@ -72,12 +87,130 @@ service cloud.firestore {
         && request.auth.uid == userId
         && isValidUserProfile(incoming(), userId)
         && incoming().uid == existing().uid
+        && incoming().authType == existing().authType
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'displayName', 'gamesPlayed', 'gamesWon', 'expiresAt', 'updatedAt'
+          'displayName', 'gamesPlayed', 'gamesWon', 'friendCode', 'expiresAt', 'updatedAt'
         ]);
       allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+
+      match /friends/{friendUid} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(friendUid) && request.auth.uid == userId;
+        allow list: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && request.auth.uid == userId
+          && isValidFriendEntry(incoming(), userId, friendUid)
+          && incoming().addedAt == request.time;
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(friendUid)
+          && request.auth.uid == userId
+          && isValidFriendEntry(incoming(), userId, friendUid)
+          && incoming().friendUid == existing().friendUid
+          && incoming().addedAt == existing().addedAt;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(friendUid) && request.auth.uid == userId;
+      }
+    }
+
+    // --- Friend Code Directory (Exact-get only, no listing/scraping) ---
+    function isValidFriendCodeLookup(data, code) {
+      return data.keys().hasAll(['code', 'uid', 'displayName', 'updatedAt'])
+      && data.keys().hasOnly(['code', 'uid', 'displayName', 'updatedAt'])
+      && data.code is string
+      && data.code == code
+      && isValidRoomCode(data.code)
+      && data.uid is string
+      && isValidId(data.uid)
+      && data.displayName is string
+      && data.displayName.size() >= 1
+      && data.displayName.size() <= 32
+      && data.updatedAt is timestamp;
+    }
+
+    match /friendCodes/{code} {
+      allow get: if isSignedIn() && isValidRoomCode(code);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidRoomCode(code)
+        && isValidFriendCodeLookup(incoming(), code)
+        && incoming().uid == request.auth.uid
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidRoomCode(code)
+        && isValidFriendCodeLookup(incoming(), code)
+        && existing().uid == request.auth.uid
+        && incoming().uid == existing().uid
+        && incoming().code == existing().code
+        && incoming().updatedAt == request.time;
+      allow delete: if isSignedIn()
+        && isValidRoomCode(code)
+        && existing().uid == request.auth.uid;
+    }
+
+    // --- Direct Game Invites ---
+    function isValidInvite(data, inviteId) {
+      return data.keys().hasAll([
+        'inviteId', 'roomId', 'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'inviteId', 'roomId', 'fromUid', 'fromName', 'toUid', 'toName', 'status', 'createdAt', 'updatedAt'
+      ])
+      && data.inviteId is string
+      && data.inviteId == inviteId
+      && isValidId(data.inviteId)
+      && isValidRoomCode(data.roomId)
+      && data.fromUid is string
+      && isValidId(data.fromUid)
+      && data.fromName is string
+      && data.fromName.size() >= 1
+      && data.fromName.size() <= 32
+      && data.toUid is string
+      && isValidId(data.toUid)
+      && data.toUid != data.fromUid
+      && data.toName is string
+      && data.toName.size() >= 1
+      && data.toName.size() <= 32
+      && data.status is string
+      && data.status in ['pending', 'accepted', 'declined']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    match /invites/{inviteId} {
+      allow get: if isSignedIn()
+        && isValidId(inviteId)
+        && (resource == null || resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow list: if isSignedIn()
+        && (resource.data.toUid == request.auth.uid || resource.data.fromUid == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(inviteId)
+        && isValidInvite(incoming(), inviteId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/rooms/$(incoming().roomId));
+      allow update: if isSignedIn()
+        && isValidId(inviteId)
+        && isValidInvite(incoming(), inviteId)
+        && existing().toUid == request.auth.uid
+        && existing().status == 'pending'
+        && incoming().status in ['accepted', 'declined']
+        && incoming().inviteId == existing().inviteId
+        && incoming().roomId == existing().roomId
+        && incoming().fromUid == existing().fromUid
+        && incoming().fromName == existing().fromName
+        && incoming().toUid == existing().toUid
+        && incoming().toName == existing().toName
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn()
+        && isValidId(inviteId)
+        && (existing().fromUid == request.auth.uid || existing().toUid == request.auth.uid);
     }
 
     // --- Game Rooms ---

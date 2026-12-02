@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { UnoPalette } from '../palettes';
-import { RoomDocument, UserProfile } from '../types/uno';
+import { LocalStats, RoomDocument, UserProfile } from '../types/uno';
 import { NavTab } from './TopBar';
 import { OTHER_GAMES } from '../data/otherGames';
 
@@ -23,6 +23,9 @@ interface HomeMenuViewProps {
   palette: UnoPalette;
   userProfile: UserProfile | null;
   myRooms: RoomDocument[];
+  friendsCount: number;
+  pendingInvitesCount: number;
+  localStats: LocalStats;
   hasActiveBotMatch: boolean;
   onOpenNewGame: () => void;
   onNavigateTab: (tab: NavTab) => void;
@@ -33,6 +36,9 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
   palette,
   userProfile,
   myRooms,
+  friendsCount,
+  pendingInvitesCount,
+  localStats,
   hasActiveBotMatch,
   onOpenNewGame,
   onNavigateTab,
@@ -51,17 +57,6 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
 
   const totalActiveCount = activeOnlineRooms.length + (hasActiveBotMatch ? 1 : 0);
 
-  const uniqueFriends = new Set<string>();
-  if (userProfile) {
-    for (const room of myRooms) {
-      room.playerUids.forEach((uid, idx) => {
-        if (uid !== userProfile.uid && room.playerNames[idx]) {
-          uniqueFriends.add(room.playerNames[idx]);
-        }
-      });
-    }
-  }
-
   const handleShare = () => {
     const url = window.location.href;
     if (navigator.share) {
@@ -78,6 +73,8 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
   };
 
   const greetingName = userProfile ? userProfile.displayName : 'Misafir';
+  const totalPlayed = (userProfile?.gamesPlayed ?? 0) + localStats.played;
+  const totalWon = (userProfile?.gamesWon ?? 0) + localStats.won;
 
   const cards: {
     id: NavTab;
@@ -94,18 +91,21 @@ export const HomeMenuView: React.FC<HomeMenuViewProps> = ({
     {
       id: 'friends',
       title: 'Arkadaşlar',
-      subtitle:
-        uniqueFriends.size > 0
-          ? `${uniqueFriends.size} oyun arkadaşı · Oda koduyla bağlan`
-          : 'Oda koduyla arkadaşlarınla oyna',
+      subtitle: pendingInvitesCount > 0
+        ? `${pendingInvitesCount} bekleyen davet · ${friendsCount} arkadaş`
+        : userProfile
+          ? `${friendsCount} arkadaş · Kodla ekle ve davet et`
+          : 'Arkadaş koduyla ekle ve davet et',
       icon: <Users className="w-5 h-5" />,
     },
     {
       id: 'profile',
       title: 'Profilim',
       subtitle: userProfile
-        ? `${userProfile.gamesPlayed} maç · ${userProfile.gamesWon} galibiyet`
-        : 'Google, E-posta veya 30g Anonim giriş',
+        ? `${totalPlayed} maç · ${totalWon} galibiyet`
+        : totalPlayed > 0
+          ? `${totalPlayed} bot maçı · Giriş yap`
+          : 'Google, E-posta veya 30g Anonim giriş',
       icon: <User className="w-5 h-5" />,
     },
     {

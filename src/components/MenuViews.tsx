@@ -1,23 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   BookOpen,
   Bot,
   Check,
   Clock,
+  Copy,
   Gamepad2,
   Home,
   LogOut,
   Mail,
   RotateCcw,
+  Save,
   Scale,
+  Send,
   ShieldCheck,
+  Trash2,
   UserCheck,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import { PALETTES, UnoPalette } from '../palettes';
 import {
   ActiveColor,
   BotDifficulty,
+  FriendEntry,
+  GameInvite,
+  LocalStats,
   PaletteId,
   RoomDocument,
   UserProfile,
@@ -30,8 +39,32 @@ import {
   signInAnonymous30Days,
   signInWithEmail,
   signInWithGoogle,
+  updateUserDisplayName,
 } from '../firebase/authService';
+import {
+  addFriendByCode,
+  removeFriend,
+  respondToInvite,
+  sendGameInvite,
+} from '../firebase/friendService';
 import { firebaseProjectId } from '../firebase/config';
+
+const AVATAR_PALETTE = ['#0891B2', '#7C3AED', '#059669', '#D97706', '#2563EB', '#DB2777'];
+
+function getAvatarBg(name: string): string {
+  const clean = name.trim();
+  if (!clean) return AVATAR_PALETTE[0];
+  let sum = 0;
+  for (let i = 0; i < clean.length; i++) {
+    sum += clean.charCodeAt(i);
+  }
+  return AVATAR_PALETTE[sum % AVATAR_PALETTE.length];
+}
+
+function getInitial(name: string): string {
+  const clean = name.trim();
+  return clean ? clean.charAt(0).toUpperCase() : 'O';
+}
 
 /* ---------------- 1. Oyunlarım View ---------------- */
 interface MyGamesViewProps {
@@ -87,7 +120,6 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
         </p>
       </div>
 
-      {/* Segmented Filter Tabs matching Satranç */}
       <div
         style={{
           backgroundColor: palette.surfaceBg,
@@ -288,65 +320,154 @@ export const MyGamesView: React.FC<MyGamesViewProps> = ({
 interface FriendsViewProps {
   palette: UnoPalette;
   userProfile: UserProfile | null;
-  myRooms: RoomDocument[];
+  friends: FriendEntry[];
+  incomingInvites: GameInvite[];
   onCreateOnlineRoom: (maxPlayers: number) => Promise<void>;
   onJoinOnlineRoom: (code: string) => Promise<string | null>;
+  onEnterRoom: (roomId: string) => void;
   onGoToProfile: () => void;
 }
 
 export const FriendsView: React.FC<FriendsViewProps> = ({
   palette,
   userProfile,
-  myRooms,
+  friends,
+  incomingInvites,
   onCreateOnlineRoom,
   onJoinOnlineRoom,
+  onEnterRoom,
   onGoToProfile,
 }) => {
-  const [joinCode, setJoinCode] = useState('');
+  const [friendCodeInput, setFriendCodeInput] = useState('');
+  const [joinRoomCode, setJoinRoomCode] = useState('');
   const [maxPlayers, setMaxPlayers] = useState(4);
+  const [copiedCode, setCopiedCode] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [invitingUid, setInvitingUid] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
-  const pastPeers = Array.from(
-    new Set(
-      myRooms.flatMap((r) =>
-        r.playerUids
-          .map((uid, idx) => (uid !== userProfile?.uid ? r.playerNames[idx] : null))
-          .filter((name): name is string => Boolean(name)),
-      ),
-    ),
-  );
+  const onlineGreen = palette.isDark ? '#34D399' : '#059669';
 
-  const handleCreate = async () => {
+  const handleCopyFriendCode = () => {
+    if (!userProfile?.friendCode) return;
+    navigator.clipboard?.writeText(userProfile.friendCode).catch(() => {});
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1800);
+  };
+
+  const handleAddFriend = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile) return;
     setBusy(true);
-    setErrorMsg(null);
+    setFeedback(null);
     try {
-      await onCreateOnlineRoom(maxPlayers);
+      const res = await addFriendByCode(userProfile, friendCodeInput);
+      if (!res.ok) {
+        setFeedback({ type: 'err', text: res.error ?? 'Arkadaş eklenemedi.' });
+      } else {
+        setFriendCodeInput('');
+        setFeedback({
+          type: 'ok',
+          text: `${res.friend?.displayName ?? 'Oyuncu'} arkadaş listene eklendi.`,
+        });
+      }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Oda kurulamadı.');
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Arkadaş eklenirken hata oluştu.',
+      });
     } finally {
       setBusy(false);
     }
   };
 
-  const handleJoin = async (e: React.FormEvent) => {
+  const handleRemoveFriend = async (friend: FriendEntry) => {
+    if (!userProfile) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await removeFriend(userProfile.uid, friend.friendUid);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Arkadaş silinemedi.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleInviteFriend = async (friend: FriendEntry) => {
+    if (!userProfile) return;
+    setInvitingUid(friend.friendUid);
+    setFeedback(null);
+    try {
+      const roomId = await sendGameInvite(userProfile, friend, 4);
+      onEnterRoom(roomId);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Davet gönderilemedi.',
+      });
+    } finally {
+      setInvitingUid(null);
+    }
+  };
+
+  const handleRespondInvite = async (invite: GameInvite, accept: boolean) => {
+    if (!userProfile) return;
+    setBusy(true);
+    setFeedback(null);
+    try {
+      const res = await respondToInvite(invite, accept, userProfile);
+      if (!res.ok) {
+        setFeedback({ type: 'err', text: res.error ?? 'Davete yanıt verilemedi.' });
+      } else if (accept && res.roomId) {
+        onEnterRoom(res.roomId);
+      }
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'İşlem başarısız.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateRoom = async () => {
+    setBusy(true);
+    setFeedback(null);
+    try {
+      await onCreateOnlineRoom(maxPlayers);
+    } catch (err) {
+      setFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Oda kurulamadı.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleJoinRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    setErrorMsg(null);
+    setFeedback(null);
     try {
-      const err = await onJoinOnlineRoom(joinCode);
-      if (err) setErrorMsg(err);
+      const err = await onJoinOnlineRoom(joinRoomCode);
+      if (err) setFeedback({ type: 'err', text: err });
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <main className="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-10 space-y-5">
+    <main className="max-w-xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-10 space-y-5">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold">Arkadaşlar</h1>
         <p style={{ color: palette.textSecondary }} className="text-xs sm:text-sm mt-1 leading-relaxed">
-          6 haneli oda koduyla arkadaşlarınla özel masa kur veya mevcut bir odaya tek dokunuşla katıl.
+          6 haneli arkadaş kodunla arkadaş ekle, gelen davetleri kabul et ve tek dokunuşla maça davet gönder.
         </p>
       </div>
 
@@ -360,7 +481,7 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
         >
           <div className="flex items-center gap-2.5 font-bold">
             <Users style={{ color: palette.iconAccent }} className="w-5 h-5" />
-            <span>Çevrim içi oynamak için giriş yapın</span>
+            <span>Arkadaş eklemek ve davet göndermek için giriş yapın</span>
           </div>
           <p style={{ color: palette.textSecondary }} className="text-sm leading-relaxed">
             Google hesabınız, E-posta/Şifre veya 30 günlük Anonim oturum seçeneklerinden biriyle giriş yapabilirsiniz.
@@ -378,135 +499,351 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <>
+          {/* Main Friends Card matching Satranç */}
           <section
             style={{
               backgroundColor: palette.surfaceBg,
               borderColor: palette.border,
             }}
-            className="rounded-2xl border p-5 space-y-4"
+            className="rounded-2xl border p-4 sm:p-5 space-y-5"
           >
-            <h2 className="font-display text-lg font-bold">Davet Odası Kur</h2>
-            <p style={{ color: palette.textSecondary }} className="text-xs leading-relaxed">
-              Oda kurduktan sonra çıkan 6 haneli kodu arkadaşınıza gönderin.
-            </p>
+            {/* Personal Status & Friend Code Inset Card */}
             <div
-              style={{ backgroundColor: palette.surfaceSubtleBg }}
-              className="grid grid-cols-3 gap-1 p-1 rounded-xl"
-            >
-              {[2, 3, 4].map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setMaxPlayers(n)}
-                  style={{
-                    backgroundColor: maxPlayers === n ? palette.surfaceBg : 'transparent',
-                    color: maxPlayers === n ? palette.textPrimary : palette.textSecondary,
-                  }}
-                  className="py-2 rounded-lg text-xs font-semibold tabular-nums cursor-pointer"
-                >
-                  {n} Kişi
-                </button>
-              ))}
-            </div>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={handleCreate}
               style={{
-                backgroundColor: palette.accentBg,
-                color: palette.accentText,
+                backgroundColor: palette.canvasBg,
+                borderColor: palette.border,
               }}
-              className="w-full py-2.5 px-4 rounded-xl text-sm font-bold cursor-pointer hover:opacity-90 disabled:opacity-50"
+              className="rounded-xl border p-4 space-y-4"
             >
-              Yeni Oda Oluştur
-            </button>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div
+                    style={{ backgroundColor: getAvatarBg(userProfile.displayName) }}
+                    className="w-11 h-11 rounded-full text-white font-bold text-base flex items-center justify-center shrink-0"
+                  >
+                    {getInitial(userProfile.displayName)}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="font-bold text-sm sm:text-base truncate">
+                      {userProfile.displayName}
+                    </div>
+                    <div style={{ color: onlineGreen }} className="text-xs font-medium">
+                      Çevrimiçi
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => void logoutUser()}
+                  style={{ color: palette.textSecondary }}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium hover:opacity-80 cursor-pointer shrink-0 whitespace-nowrap"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  <span>Çıkış</span>
+                </button>
+              </div>
+
+              <div style={{ borderColor: palette.border }} className="border-t pt-3.5 flex items-center justify-between gap-3">
+                <div>
+                  <div style={{ color: palette.textSecondary }} className="text-xs">
+                    Arkadaş Kodun
+                  </div>
+                  <div
+                    style={{ color: palette.iconAccent }}
+                    className="font-mono-tabular font-bold text-lg tracking-[0.22em] mt-0.5"
+                  >
+                    {userProfile.friendCode}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCopyFriendCode}
+                  style={{
+                    backgroundColor: palette.surfaceSubtleBg,
+                    borderColor: palette.border,
+                    color: palette.textPrimary,
+                  }}
+                  className="px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-85 whitespace-nowrap shrink-0"
+                >
+                  {copiedCode ? (
+                    <Check style={{ color: palette.iconAccent }} className="w-3.5 h-3.5" />
+                  ) : (
+                    <Copy className="w-3.5 h-3.5" />
+                  )}
+                  <span>{copiedCode ? 'Kopyalandı' : 'Kodu Kopyala'}</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Add by Friend Code */}
+            <form onSubmit={handleAddFriend} className="space-y-2">
+              <label
+                htmlFor="friend-code-input"
+                style={{ color: palette.textSecondary }}
+                className="block text-xs font-medium"
+              >
+                Arkadaş Koduyla Ekle
+              </label>
+              <div className="flex items-center gap-2.5">
+                <input
+                  id="friend-code-input"
+                  type="text"
+                  maxLength={6}
+                  value={friendCodeInput}
+                  onChange={(e) => setFriendCodeInput(e.target.value.toUpperCase())}
+                  placeholder="Örn: K7M9P2"
+                  style={{
+                    backgroundColor: palette.canvasBg,
+                    borderColor: palette.border,
+                    color: palette.textPrimary,
+                  }}
+                  className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border text-sm font-mono-tabular uppercase tracking-widest focus:outline-none focus:ring-2"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || friendCodeInput.trim().length !== 6}
+                  style={{
+                    backgroundColor: palette.accentBg,
+                    color: palette.accentText,
+                  }}
+                  className="px-4 py-2.5 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-90 disabled:opacity-45"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>Ekle</span>
+                </button>
+              </div>
+            </form>
+
+            {feedback && (
+              <div
+                style={{
+                  backgroundColor:
+                    feedback.type === 'err'
+                      ? palette.colors.red.badgeBg
+                      : palette.colors.green.badgeBg,
+                  color:
+                    feedback.type === 'err'
+                      ? palette.colors.red.badgeText
+                      : palette.colors.green.badgeText,
+                }}
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold"
+              >
+                {feedback.text}
+              </div>
+            )}
+
+            {/* Incoming Game Invites */}
+            {incomingInvites.length > 0 && (
+              <div className="space-y-2.5">
+                <div style={{ color: palette.iconAccent }} className="text-xs font-semibold tabular-nums">
+                  Gelen Davetler ({incomingInvites.length})
+                </div>
+                <div className="space-y-2">
+                  {incomingInvites.map((invite) => (
+                    <div
+                      key={invite.inviteId}
+                      style={{
+                        backgroundColor: palette.canvasBg,
+                        borderColor: palette.iconAccent,
+                      }}
+                      className="rounded-xl border p-3.5 flex items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm truncate">
+                          {invite.fromName} seni maça davet ediyor
+                        </div>
+                        <div style={{ color: palette.textSecondary }} className="text-xs font-mono-tabular mt-0.5">
+                          Oda: {invite.roomId}
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRespondInvite(invite, true)}
+                          style={{
+                            backgroundColor: palette.accentBg,
+                            color: palette.accentText,
+                          }}
+                          className="px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+                        >
+                          Katıl
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRespondInvite(invite, false)}
+                          aria-label="Daveti reddet"
+                          style={{
+                            borderColor: palette.border,
+                            color: palette.textSecondary,
+                          }}
+                          className="p-1.5 rounded-lg border cursor-pointer hover:opacity-80"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Friend List */}
+            <div className="space-y-2.5">
+              <div style={{ color: palette.textSecondary }} className="text-xs font-medium tabular-nums">
+                Arkadaş Listesi ({friends.length})
+              </div>
+
+              {friends.length === 0 ? (
+                <div
+                  style={{
+                    backgroundColor: palette.canvasBg,
+                    borderColor: palette.border,
+                    color: palette.textSecondary,
+                  }}
+                  className="rounded-xl border px-4 py-4 text-xs leading-relaxed"
+                >
+                  Henüz kayıtlı arkadaşın yok. Yukarıya arkadaşının 6 haneli kodunu yazarak ekleyebilirsin.
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {friends.map((friend) => (
+                    <div
+                      key={friend.friendUid}
+                      style={{
+                        backgroundColor: palette.canvasBg,
+                        borderColor: palette.border,
+                      }}
+                      className="rounded-xl border p-4 space-y-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          style={{ backgroundColor: getAvatarBg(friend.displayName) }}
+                          className="w-10 h-10 rounded-full text-white font-bold text-sm flex items-center justify-center shrink-0"
+                        >
+                          {getInitial(friend.displayName)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm truncate">{friend.displayName}</div>
+                          <div style={{ color: palette.textSecondary }} className="text-xs font-mono-tabular mt-0.5">
+                            Kod: {friend.friendCode}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          disabled={invitingUid === friend.friendUid}
+                          onClick={() => void handleInviteFriend(friend)}
+                          style={{
+                            backgroundColor: palette.accentBg,
+                            color: palette.accentText,
+                          }}
+                          className="px-4 py-2 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-90 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>
+                            {invitingUid === friend.friendUid ? 'Kuruluyor...' : 'Davet Et'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => void handleRemoveFriend(friend)}
+                          aria-label={`${friend.displayName} arkadaşını kaldır`}
+                          style={{ color: palette.textSecondary }}
+                          className="p-2 rounded-xl hover:opacity-75 cursor-pointer"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </section>
 
+          {/* Secondary Quick Room Card */}
           <section
             style={{
               backgroundColor: palette.surfaceBg,
               borderColor: palette.border,
             }}
-            className="rounded-2xl border p-5 space-y-4"
+            className="rounded-2xl border p-4 sm:p-5 space-y-4"
           >
-            <h2 className="font-display text-lg font-bold">Oda Koduyla Katıl</h2>
-            <p style={{ color: palette.textSecondary }} className="text-xs leading-relaxed">
-              Arkadaşınızdan aldığınız 6 haneli kodu girin.
-            </p>
-            <form onSubmit={handleJoin} className="space-y-3">
+            <div className="text-sm font-bold">Oda Koduyla Hızlı Katıl veya Kur</div>
+
+            <form onSubmit={handleJoinRoom} className="flex items-center gap-2.5">
               <input
                 type="text"
                 maxLength={6}
-                value={joinCode}
-                onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                placeholder="Örn: K7M9P2"
+                value={joinRoomCode}
+                onChange={(e) => setJoinRoomCode(e.target.value.toUpperCase())}
+                placeholder="Oda Kodu (Örn: A4B7C2)"
                 style={{
                   backgroundColor: palette.canvasBg,
                   borderColor: palette.border,
                   color: palette.textPrimary,
                 }}
-                className="w-full px-3.5 py-2.5 rounded-xl border text-sm font-mono-tabular uppercase tracking-widest focus:outline-none focus:ring-2"
+                className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border text-sm font-mono-tabular uppercase tracking-widest focus:outline-none focus:ring-2"
               />
               <button
                 type="submit"
-                disabled={busy || joinCode.trim().length !== 6}
+                disabled={busy || joinRoomCode.trim().length !== 6}
                 style={{
                   backgroundColor: palette.surfaceSubtleBg,
                   borderColor: palette.border,
                   color: palette.textPrimary,
                 }}
-                className="w-full py-2.5 px-4 rounded-xl border text-sm font-semibold cursor-pointer hover:opacity-85 disabled:opacity-40"
+                className="px-4 py-2.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer hover:opacity-85 disabled:opacity-40"
               >
                 Masaya Katıl
               </button>
             </form>
-          </section>
-        </div>
-      )}
 
-      {errorMsg && (
-        <div
-          style={{
-            backgroundColor: palette.colors.red.badgeBg,
-            color: palette.colors.red.badgeText,
-          }}
-          className="rounded-xl px-4 py-3 text-xs font-semibold"
-        >
-          {errorMsg}
-        </div>
-      )}
-
-      {userProfile && (
-        <section
-          style={{
-            backgroundColor: palette.surfaceBg,
-            borderColor: palette.border,
-          }}
-          className="rounded-2xl border p-5 space-y-3"
-        >
-          <h2 className="font-display text-base font-bold">Son Oynanan Arkadaşlar</h2>
-          {pastPeers.length === 0 ? (
-            <p style={{ color: palette.textSecondary }} className="text-xs">
-              Henüz çevrim içi maç oynadığınız bir arkadaşınız yok.
-            </p>
-          ) : (
-            <div className="flex flex-wrap gap-2">
-              {pastPeers.map((name) => (
-                <span
-                  key={name}
-                  style={{
-                    backgroundColor: palette.canvasBg,
-                    borderColor: palette.border,
-                  }}
-                  className="px-3 py-1.5 rounded-lg border text-xs font-medium"
-                >
-                  {name}
-                </span>
-              ))}
+            <div className="flex items-center gap-2.5 pt-1">
+              <div
+                style={{ backgroundColor: palette.canvasBg, borderColor: palette.border }}
+                className="grid grid-cols-3 gap-1 p-1 rounded-xl border flex-1"
+              >
+                {[2, 3, 4].map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setMaxPlayers(n)}
+                    style={{
+                      backgroundColor: maxPlayers === n ? palette.surfaceSubtleBg : 'transparent',
+                      color: maxPlayers === n ? palette.textPrimary : palette.textSecondary,
+                    }}
+                    className="py-1.5 rounded-lg text-xs font-semibold tabular-nums cursor-pointer"
+                  >
+                    {n} Kişi
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleCreateRoom()}
+                style={{
+                  backgroundColor: palette.surfaceSubtleBg,
+                  borderColor: palette.border,
+                  color: palette.textPrimary,
+                }}
+                className="px-4 py-2.5 rounded-xl border text-xs font-semibold whitespace-nowrap shrink-0 cursor-pointer hover:opacity-85 disabled:opacity-50"
+              >
+                Oda Kur
+              </button>
             </div>
-          )}
-        </section>
+          </section>
+        </>
       )}
     </main>
   );
@@ -516,23 +853,69 @@ export const FriendsView: React.FC<FriendsViewProps> = ({
 interface ProfileViewProps {
   palette: UnoPalette;
   userProfile: UserProfile | null;
+  localStats: LocalStats;
+  onProfileUpdated: (next: UserProfile) => void;
 }
 
-export const ProfileView: React.FC<ProfileViewProps> = ({ palette, userProfile }) => {
+export const ProfileView: React.FC<ProfileViewProps> = ({
+  palette,
+  userProfile,
+  localStats,
+  onProfileUpdated,
+}) => {
   const [tab, setTab] = useState<'google' | 'email' | 'anonymous'>('google');
   const [emailMode, setEmailMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [anonName, setAnonName] = useState('');
+  const [editableName, setEditableName] = useState(userProfile?.displayName ?? '');
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [savedNameFeedback, setSavedNameFeedback] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showConsoleHelp, setShowConsoleHelp] = useState(false);
+
+  useEffect(() => {
+    setEditableName(userProfile?.displayName ?? '');
+  }, [userProfile?.displayName]);
 
   const remainingDays =
     userProfile?.authType === 'anonymous'
       ? getRemainingAnonDays(userProfile.expiresAt)
       : null;
+
+  const onlineGreen = palette.isDark ? '#34D399' : '#059669';
+  const lossRed = palette.isDark ? '#F87171' : '#DC2626';
+
+  const totalPlayed = (userProfile?.gamesPlayed ?? 0) + localStats.played;
+  const totalWon = (userProfile?.gamesWon ?? 0) + localStats.won;
+  const totalLost = Math.max(0, totalPlayed - totalWon);
+  const winRate = totalPlayed > 0 ? Math.round((totalWon / totalPlayed) * 100) : 0;
+
+  const handleCopyCode = () => {
+    if (!userProfile?.friendCode) return;
+    navigator.clipboard?.writeText(userProfile.friendCode).catch(() => {});
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1800);
+  };
+
+  const handleSaveDisplayName = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!userProfile) return;
+    setBusy(true);
+    setErrorMsg(null);
+    try {
+      const updated = await updateUserDisplayName(userProfile, editableName);
+      onProfileUpdated(updated);
+      setSavedNameFeedback(true);
+      window.setTimeout(() => setSavedNameFeedback(false), 1800);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Görünen ad güncellenemedi.');
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleGoogle = async () => {
     setBusy(true);
@@ -585,86 +968,165 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ palette, userProfile }
     }
   };
 
+  const providerLabel = userProfile
+    ? userProfile.authType === 'google'
+      ? 'Google Hesabı · Çevrimiçi'
+      : userProfile.authType === 'password'
+        ? 'E-posta Hesabı · Çevrimiçi'
+        : 'Anonim Oturum · Çevrimiçi'
+    : '';
+
   return (
     <main className="max-w-xl mx-auto px-4 sm:px-6 pt-6 pb-24 sm:py-10 space-y-5">
       <div>
         <h1 className="font-display text-2xl sm:text-3xl font-bold">Profilim</h1>
         <p style={{ color: palette.textSecondary }} className="text-xs sm:text-sm mt-1">
-          Hesap yönetimi, giriş seçenekleri ve istatistikler.
+          Görünen adın, arkadaş kodun, hesap bağlantın ve maç istatistiklerin.
         </p>
       </div>
 
+      {/* Account Card */}
       <section
         style={{
           backgroundColor: palette.surfaceBg,
           borderColor: palette.border,
         }}
-        className="rounded-2xl border p-6"
+        className="rounded-2xl border p-5 sm:p-6"
       >
         {userProfile ? (
           <div className="space-y-5">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <div className="font-display text-2xl font-bold">{userProfile.displayName}</div>
-                <div style={{ color: palette.textSecondary }} className="text-xs mt-1">
-                  {userProfile.authType === 'google'
-                    ? 'Google Hesabı'
-                    : userProfile.authType === 'password'
-                      ? 'E-posta & Şifre Hesabı'
-                      : '30 Günlük Anonim Oturum'}
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3.5 min-w-0">
+                <div
+                  style={{ backgroundColor: getAvatarBg(userProfile.displayName) }}
+                  className="w-12 h-12 rounded-full text-white font-bold text-lg flex items-center justify-center shrink-0"
+                >
+                  {getInitial(userProfile.displayName)}
+                </div>
+                <div className="min-w-0">
+                  <div className="font-bold text-lg leading-tight truncate">
+                    {userProfile.displayName}
+                  </div>
+                  <div style={{ color: onlineGreen }} className="text-xs font-medium mt-0.5">
+                    {providerLabel}
+                  </div>
                 </div>
               </div>
+
               {remainingDays !== null && (
                 <div
                   style={{
                     backgroundColor: palette.surfaceSubtleBg,
                     color: palette.iconAccent,
                   }}
-                  className="px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 tabular-nums"
+                  className="px-2.5 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 tabular-nums shrink-0"
                 >
                   <Clock className="w-3.5 h-3.5" />
-                  <span>{remainingDays} gün kaldı</span>
+                  <span>{remainingDays}g</span>
                 </div>
               )}
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div
-                style={{ backgroundColor: palette.canvasBg, borderColor: palette.border }}
-                className="rounded-xl border p-4"
-              >
-                <div style={{ color: palette.textSecondary }} className="text-xs">
-                  Çevrim içi Maç
-                </div>
-                <div className="font-display text-2xl font-bold tabular-nums mt-1">
-                  {userProfile.gamesPlayed}
-                </div>
-              </div>
-              <div
-                style={{ backgroundColor: palette.canvasBg, borderColor: palette.border }}
-                className="rounded-xl border p-4"
-              >
-                <div style={{ color: palette.textSecondary }} className="text-xs">
-                  Galibiyet
-                </div>
-                <div className="font-display text-2xl font-bold tabular-nums mt-1">
-                  {userProfile.gamesWon}
-                </div>
-              </div>
             </div>
 
             <button
               type="button"
               onClick={() => void logoutUser()}
               style={{
+                backgroundColor: palette.canvasBg,
                 borderColor: palette.border,
                 color: palette.textPrimary,
               }}
-              className="w-full py-2.5 px-4 rounded-xl border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-80"
+              className="w-full py-2.5 px-4 rounded-xl border text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer hover:opacity-85"
             >
               <LogOut className="w-4 h-4" />
               <span>Çıkış Yap</span>
             </button>
+
+            <div style={{ borderColor: palette.border }} className="border-t pt-4">
+              <form onSubmit={handleSaveDisplayName} className="space-y-2">
+                <label
+                  htmlFor="profile-display-name"
+                  style={{ color: palette.textSecondary }}
+                  className="block text-xs font-medium"
+                >
+                  Görünen Ad
+                </label>
+                <div className="flex items-center gap-2.5">
+                  <input
+                    id="profile-display-name"
+                    type="text"
+                    required
+                    maxLength={32}
+                    value={editableName}
+                    onChange={(e) => setEditableName(e.target.value)}
+                    style={{
+                      backgroundColor: palette.canvasBg,
+                      borderColor: palette.border,
+                      color: palette.textPrimary,
+                    }}
+                    className="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none focus:ring-2"
+                  />
+                  <button
+                    type="submit"
+                    disabled={busy || !editableName.trim()}
+                    style={{
+                      backgroundColor: palette.accentBg,
+                      color: palette.accentText,
+                    }}
+                    className="px-4 py-2.5 rounded-xl text-sm font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer hover:opacity-90 disabled:opacity-45"
+                  >
+                    {savedNameFeedback ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
+                    <span>{savedNameFeedback ? 'Kaydedildi' : 'Kaydet'}</span>
+                  </button>
+                </div>
+              </form>
+            </div>
+
+            <div
+              style={{ borderColor: palette.border }}
+              className="border-t pt-4 flex items-center justify-between gap-3"
+            >
+              <div>
+                <div style={{ color: palette.textSecondary }} className="text-xs">
+                  Arkadaş Kodun
+                </div>
+                <div
+                  style={{ color: palette.iconAccent }}
+                  className="font-mono-tabular font-bold text-lg tracking-[0.22em] mt-0.5"
+                >
+                  {userProfile.friendCode}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleCopyCode}
+                style={{
+                  backgroundColor: palette.surfaceSubtleBg,
+                  borderColor: palette.border,
+                  color: palette.textPrimary,
+                }}
+                className="px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:opacity-85 whitespace-nowrap shrink-0"
+              >
+                {copiedCode ? (
+                  <Check style={{ color: palette.iconAccent }} className="w-3.5 h-3.5" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>{copiedCode ? 'Kopyalandı' : 'Kodu Kopyala'}</span>
+              </button>
+            </div>
+
+            {errorMsg && (
+              <div
+                style={{
+                  backgroundColor: palette.colors.red.badgeBg,
+                  color: palette.colors.red.badgeText,
+                }}
+                className="rounded-xl px-3.5 py-2.5 text-xs font-semibold"
+              >
+                {errorMsg}
+              </div>
+            )}
           </div>
         ) : (
           <div>
@@ -879,6 +1341,72 @@ export const ProfileView: React.FC<ProfileViewProps> = ({ palette, userProfile }
           </div>
         )}
       </section>
+
+      {/* Match Statistics Card matching Satranç */}
+      <section
+        style={{
+          backgroundColor: palette.surfaceBg,
+          borderColor: palette.border,
+        }}
+        className="rounded-2xl border p-5 sm:p-6 space-y-4"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-sans font-bold text-base">Maç İstatistikleri</h2>
+          <span style={{ color: palette.textSecondary }} className="text-xs">
+            Botlar + Online
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div
+            style={{ backgroundColor: palette.canvasBg, borderColor: palette.border }}
+            className="rounded-xl border p-4"
+          >
+            <div style={{ color: palette.textSecondary }} className="text-xs">
+              Toplam Maç
+            </div>
+            <div className="font-sans text-2xl font-bold tabular-nums mt-1.5">
+              {totalPlayed}
+            </div>
+          </div>
+
+          <div
+            style={{ backgroundColor: palette.canvasBg, borderColor: palette.border }}
+            className="rounded-xl border p-4"
+          >
+            <div style={{ color: onlineGreen }} className="text-xs font-medium">
+              Galibiyet
+            </div>
+            <div style={{ color: onlineGreen }} className="font-sans text-2xl font-bold tabular-nums mt-1.5">
+              {totalWon}
+            </div>
+          </div>
+
+          <div
+            style={{ backgroundColor: palette.canvasBg, borderColor: palette.border }}
+            className="rounded-xl border p-4"
+          >
+            <div style={{ color: lossRed }} className="text-xs font-medium">
+              Mağlubiyet
+            </div>
+            <div style={{ color: lossRed }} className="font-sans text-2xl font-bold tabular-nums mt-1.5">
+              {totalLost}
+            </div>
+          </div>
+
+          <div
+            style={{ backgroundColor: palette.canvasBg, borderColor: palette.border }}
+            className="rounded-xl border p-4"
+          >
+            <div style={{ color: palette.iconAccent }} className="text-xs font-medium">
+              Kazanma Oranı
+            </div>
+            <div style={{ color: palette.iconAccent }} className="font-sans text-2xl font-bold tabular-nums mt-1.5">
+              %{winRate}
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   );
 };
@@ -973,7 +1501,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           })}
         </div>
 
-        {/* Ses ve Erişilebilirlik Switches matching Satranç */}
+        {/* Ses ve Erişilebilirlik Switches */}
         <div style={{ borderColor: palette.border }} className="border-t pt-5 space-y-4">
           <div style={{ color: palette.iconAccent }} className="text-xs font-bold">
             Ses ve Erişilebilirlik
@@ -1036,7 +1564,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Bilgi ve Kurallar matching Satranç */}
+        {/* Bilgi ve Kurallar */}
         <div style={{ borderColor: palette.border }} className="border-t pt-5 space-y-4">
           <div style={{ color: palette.iconAccent }} className="text-xs font-bold">
             Bilgi ve Kurallar

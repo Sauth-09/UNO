@@ -36,7 +36,32 @@ export interface UserProfile {
   authType: AuthType;
   gamesPlayed: number;
   gamesWon: number;
+  friendCode: string;
   expiresAt?: number;
+}
+
+export interface FriendEntry {
+  friendUid: string;
+  displayName: string;
+  friendCode: string;
+  addedAt?: unknown;
+}
+
+export interface GameInvite {
+  inviteId: string;
+  roomId: string;
+  fromUid: string;
+  fromName: string;
+  toUid: string;
+  toName: string;
+  status: 'pending' | 'accepted' | 'declined';
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LocalStats {
+  played: number;
+  won: number;
 }
 
 export interface UnoGameState {

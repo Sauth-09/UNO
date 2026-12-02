@@ -39,7 +39,7 @@ import {
   startOnlineGame,
   subscribeToRematch,
 } from '../firebase/roomService';
-import { recordOnlineGameResult } from '../firebase/authService';
+import { recordLocalBotResult, recordOnlineGameResult } from '../firebase/authService';
 
 interface GameTableProps {
   mode: 'bot' | 'online';
@@ -149,6 +149,18 @@ export const GameTable: React.FC<GameTableProps> = ({
 
     return () => window.clearTimeout(timer);
   }, [mode, botState, botDifficulty]);
+
+  // Record local Bot match result once when finished
+  const recordedBotFinishRef = useRef<boolean>(false);
+  useEffect(() => {
+    if (mode !== 'bot') return;
+    if (botState.status === 'finished' && !recordedBotFinishRef.current) {
+      recordedBotFinishRef.current = true;
+      recordLocalBotResult(botState.winnerUid === 'human');
+    } else if (botState.status === 'playing') {
+      recordedBotFinishRef.current = false;
+    }
+  }, [mode, botState.status, botState.winnerUid]);
 
   // Subscribe to online rematch pointer when room finishes
   useEffect(() => {
